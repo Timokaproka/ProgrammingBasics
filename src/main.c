@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <conio.h>
 #include <errno.h>
 #include <float.h>
@@ -792,6 +793,63 @@ void generate_map(void) {
   do {
     fill_room();
   } while (!place_stairs());
+}
+
+void show_floor(int floor_number) {
+  system("cls");
+  printf("Башня. Этаж %d\n", floor_number);
+  for (int i = 0; i < map_rows; i++) {
+    for (int j = 0; j < map_cols; j++) {
+      if (i == player_row && j == player_column) {
+        putchar('@');
+      } else {
+        putchar(map[i][j]);
+      }
+    }
+    putchar('\n');
+  }
+  puts("WASD - ходить, ! - убрать зеркало, U - наверх, D - домой по Q");
+  if (map[player_row][player_column] == 'D') {
+    puts("Стоишь на лестнице вниз. Нажми Q, чтобы вернуться домой.");
+  }
+}
+
+void move_player(int key) {
+  int row = player_row;
+  int column = player_column;
+  switch (key) {
+    case 'w': row--; break;
+    case 'a': column--; break;
+    case 's': row++; break;
+    case 'd': column++; break;
+    default: return;
+  }
+
+  if (row < 0 || row >= map_rows || column < 0 || column >= map_cols) {
+    return;
+  }
+  char cell = map[row][column];
+  if (cell == '#' || cell == 'T' || cell == 'R') {
+    return;
+  }
+
+  player_row = row;
+  player_column = column;
+  if (cell == '!') {
+    map[row][column] = '.';
+    for (int i = 1; i < map_rows - 1; i++) {
+      map[i][map_cols / 2] = '.';
+    }
+  }
+}
+
+int read_direction(void) {
+  int key = _getch();
+  if (key == 0 || key == 224) {
+    _getch();
+    return 0;
+  }
+  return tolower((unsigned char)key);
 }
 
 void adventures() {
