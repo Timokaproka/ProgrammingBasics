@@ -1,5 +1,5 @@
-#include <ctype.h>
 #include <conio.h>
+#include <ctype.h>
 #include <errno.h>
 #include <float.h>
 #include <process.h>
@@ -698,6 +698,7 @@ void map_show() {
   }
 }
 
+// 4-ая лаба вар. 8
 #define MIN_TOWER_SIZE 5
 #define MAX_TOWER_SIZE 30
 #define MIN_OBJECT_PERCENT 15
@@ -821,11 +822,20 @@ void move_player(int key) {
   int row = player_row;
   int column = player_column;
   switch (key) {
-    case 'w': row--; break;
-    case 'a': column--; break;
-    case 's': row++; break;
-    case 'd': column++; break;
-    default: return;
+    case 'w':
+      row--;
+      break;
+    case 'a':
+      column--;
+      break;
+    case 's':
+      row++;
+      break;
+    case 'd':
+      column++;
+      break;
+    default:
+      return;
   }
 
   if (row < 0 || row >= map_rows || column < 0 || column >= map_cols) {
