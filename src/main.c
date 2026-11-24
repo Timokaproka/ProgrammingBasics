@@ -1,20 +1,24 @@
 #include <conio.h>
 #include <errno.h>
+#include <float.h>
+#include <process.h>
 #include <stdbool.h>
-#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <windows.h>
-#include <winerror.h>
 #include <wingdi.h>
+#include <winnt.h>
 
 #define BUFFER_SIZE 256  // размер буфера для считывания в файлах
 #define READ_CHUNK_SIZE 8192
 #define MAX_MAP_ROWS 64
 #define MAX_MAP_COLS 128
 
-char map[MAX_MAP_ROWS][MAX_MAP_COLS + 1];  // +1 под '\0' в конце каждой строки
+// char map[MAX_MAP_ROWS][MAX_MAP_COLS + 1];  // +1 под '\0' в конце каждой строки
+char** map = NULL;
 int map_rows = 0;
 int map_cols = 0;
 
@@ -97,6 +101,21 @@ int interval(int min, int max) {
   }
 }
 
+void init_random(void) {
+  struct timespec ts;
+  uint64_t seed;
+
+  if (timespec_get(&ts, TIME_UTC) == TIME_UTC) {
+    seed = (uint64_t)ts.tv_sec ^ (uint64_t)ts.tv_nsec;
+  } else {
+    seed = (uint64_t)time(NULL);
+  }
+
+  seed ^= ((uint64_t)_getpid() << 16);
+
+  srand((unsigned int)seed);
+}
+
 void get_username() {
   bool valid_name = false;
   while (!(valid_name)) {
@@ -128,7 +147,7 @@ int safe_fopen(FILE** file, const char* filename, const char* mode) {  // <- у�
   *file = fopen(filename, mode);  // тут уже разыменовали указатель и теперь это просто указатель на экземпляр FILE
 
   if (*file == NULL) {
-    return (errno != 0) ? errno : EIO;  // <- возвращаем ошибку. Если errno осталось 0, но файл мы так и не смогли прочитать, то вызываем "обощённую ошибку ввода-вывода"
+    return (errno != 0) ? errno : EIO;  // <- возвращаем ошибку. Если errno осталось 0, но файл мы так и не смогли прочитать, то вызываем "обощённую ошибку ввода-вывода"
   }
   return 0;  // а тут всё круто
 }
@@ -244,7 +263,6 @@ void items_list_import() {
   char** temp_items_names = realloc(items_names, number_of_line_in_file * sizeof(char*));
   if (temp_items_names == NULL) {
     perror("ПАМЯТИ ДЛЯ ПРЕДМЕТОВ НЕТ БРО ВСЁ КОНЕЦ");
-    free(items_names);
     exit(ENOMEM);
   }
   items_names = temp_items_names;
@@ -270,6 +288,7 @@ void items_list_import() {
 
       if (endptr == line) {
         printf("НЕТУ ЧИСЛА В СТРОКЕ, ИДИ ФАЙЛ ПЕРЕДЕЛЫВАЙ: %s", line);
+        exit(EINVAL);
       }
 
       while (*endptr == ' ') {
@@ -279,13 +298,11 @@ void items_list_import() {
       if (id >= 0 && id < total_number_of_items) {
         if (items_names[id] != NULL) {
           printf("АЛО У ТЕБЯ ПОВТОРЫ ID В ФАЙЛЕ: %ld", id);
-          free_items_names();
-          exit(ENOMEM);
+          exit(EINVAL);
         }
       } else {
         printf("ЧТО У ТЕБЯ С ID? ИДИ ПЕРЕДЕЛЫВАЙ: %s", line);
-        free_items_names();
-        exit(ENOMEM);
+        exit(EINVAL);
       }
 
       if (!line_is_ended) {
@@ -296,7 +313,6 @@ void items_list_import() {
       if (temp_full_line_prt != NULL) {
         full_line_ptr = temp_full_line_prt;
       } else {
-        free_items_names();
         exit(ENOMEM);
       }
 
@@ -309,7 +325,8 @@ void items_list_import() {
         full_line_ptr = temp_full_line_prt;
         strcat(full_line_ptr, line);
       } else {
-        free_items_names();
+        free(full_line_ptr);
+        exit(ENOMEM);
       }
     }
 
@@ -325,6 +342,7 @@ void items_list_import() {
     if (items_names[i] == NULL) {
       full_id = false;
       printf("ОТСУТСТВУЕТ ID: %d", i);
+      continue;
     }
 
     size_t lenght = strlen(items_names[i]) + 1;
@@ -333,7 +351,6 @@ void items_list_import() {
     }
   }
   if (!full_id) {
-    free_items_names();
     pause_screen();
     exit(EINVAL);
   }
@@ -637,7 +654,95 @@ void map_show() {
   }
 }
 
+void init_map() {
+  char** temp_map_ptr = calloc(MAX_MAP_ROWS, sizeof(char*));
+  if (temp_map_ptr == NULL) {
+    fprintf(stderr, "Ошибка выделения памяти под карту\n");
+    exit(ENOMEM);
+  }
+  map = temp_map_ptr;
 
+  for (int i = 0; i < MAX_MAP_ROWS; i++) {
+    char* temp_map_row_ptr = calloc(MAX_MAP_COLS + 1, sizeof(char));
+    if (temp_map_row_ptr == NULL) {
+      fprintf(stderr, "Ошибка выделения памяти под строки карты\n");
+      exit(ENOMEM);
+    }
+    map[i] = temp_map_row_ptr;
+  }
+}
+
+void generate_map() {
+  // + 2 столбика и строчки для стен
+  uint64_t rand_rows = 5 + rand() % 26 + 2;
+  uint64_t rand_columns = (rand() % 13) * 2 + 5 + 2;  // <- чтобы всё было чикибамбони и комнату можно было разделить на 2 части (нужно нечётное число)
+
+  uint64_t min_rocks_and_tree = ((rand_rows - 2) * (rand_columns - 2) * 15 + 99) / 100;  // +99 чтобы округлять вверх
+  uint64_t max_rocks_and_tree = (rand_rows - 2) * (rand_columns - 2) * 30 / 100;
+
+  uint64_t numbers_of_rock_and_tree = min_rocks_and_tree + rand() % (max_rocks_and_tree - min_rocks_and_tree + 1);
+
+  bool player_placement = false;
+
+  for (int i = 0; i < rand_rows; i++) {
+    for (int j = 0; j < rand_columns; j++) {
+      if (i == 0 || i == rand_rows - 1 ||
+          j == 0 || j == rand_columns - 1) {
+        map[i][j] = '#';
+      } else {
+        map[i][j] = '.';
+      }
+    }
+    map[i][rand_columns] = '\0';
+  }
+
+  uint64_t rock_and_tree_counter = 0;
+
+  while (rock_and_tree_counter < numbers_of_rock_and_tree) {
+    uint64_t i = 1 + rand() % (rand_rows - 2);
+    uint64_t j = 1 + rand() % (rand_columns - 2);
+
+    if (map[i][j] == '.') {
+      map[i][j] = rand() % 2 ? 'T' : 'R';
+      rock_and_tree_counter++;
+    }
+  }
+
+  while (player_placement == false) {
+    uint64_t i = 1 + rand() % (rand_rows - 2);
+    uint64_t j = 1 + rand() % (rand_columns - 2);
+
+    if (map[i][j] == '.') {
+      map[i][j] = '@';
+      player_placement = true;
+    }
+  }
+
+  map_rows = rand_rows;
+  map_cols = rand_columns;
+
+  map_show();
+}
+
+
+void free_map() {
+  if (map == NULL) {
+    return;
+  }
+
+  for (int i = 0; i < MAX_MAP_ROWS; i++) {
+    free(map[i]);  // <- это безопасно твою мать, потому что память под карту эту я выделяю через calloc, а не malloc
+  }
+
+  free(map);
+  map = NULL;
+}
+
+void adventures() {
+  if (map_rows == 0) {
+    map_rows = rand();
+  }
+}
 
 void main_menu() {
   while (true) {
@@ -652,6 +757,7 @@ void main_menu() {
     puts("[7] Найти предмет по названию");
     puts("[8] Записать в дневник");
     puts("[9] Загрузить карту");
+    puts("[10] Отправиться в приключение");
     printf("\nВыберите пункт: ");
 
     switch (interval(0, 9)) {
@@ -687,21 +793,34 @@ void main_menu() {
         if (map_import()) {
           map_show();
           map_export();
-        }
-        else {
+        } else {
           pause_screen();
+        }
+        break;
+      case 10:
+        if (map_rows != 0) {
         }
         break;
     }
   }
 }
 
+void free_all(void) {
+  free_map();
+  free_items_names();
+}
+
 int main(int argc, char* argv[]) {
+  if (atexit(free_all) != 0) {  // <- перехватывает exit() и вызывает free_all. В аргументе адрес функции
+    return EXIT_FAILURE;
+  }
   SetConsoleOutputCP(65001);  // нужно исключительно для винды, потому что ру текст плохо отображается
   SetConsoleCP(65001);        // а это для ввода
   get_username();
+  init_random();
+  init_map();
   items_list_import();
-  main_menu();
-  free_items_names();
+  // main_menu();
+  generate_map();
   return EXIT_SUCCESS;
 }
