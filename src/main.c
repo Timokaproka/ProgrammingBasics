@@ -598,6 +598,44 @@ bool map_read(FILE* map_file) {
   return true;
 }
 
+int allocated_rows = 0;
+
+void free_map() {
+  if (map == NULL) {
+    return;
+  }
+
+  for (int i = 0; i < allocated_rows; i++) {
+    free(map[i]);  // <- это безопасно твою мать, потому что память под карту эту я выделяю через calloc, а не malloc
+  }
+
+  free(map);
+  map = NULL;
+  allocated_rows = 0;
+  map_rows = 0;
+  map_cols = 0;
+}
+
+void init_map(int rows, int columns) {
+  free_map();
+  char** temp_map_ptr = calloc(rows, sizeof(char*));
+  if (temp_map_ptr == NULL) {
+    fprintf(stderr, "Ошибка выделения памяти под карту\n");
+    exit(ENOMEM);
+  }
+  map = temp_map_ptr;
+  allocated_rows = rows;
+
+  for (int i = 0; i < rows; i++) {
+    char* temp_map_row_ptr = calloc(columns + 1, sizeof(char));
+    if (temp_map_row_ptr == NULL) {
+      fprintf(stderr, "Ошибка выделения памяти под строки карты\n");
+      exit(ENOMEM);
+    }
+    map[i] = temp_map_row_ptr;
+  }
+}
+
 bool map_import() {
   system("cls");
   puts("Карта");
@@ -610,11 +648,13 @@ bool map_import() {
     return false;
   }
 
-  if (map_read(map_file)) {
+  init_map(MAX_MAP_ROWS, MAX_MAP_COLS);
+  bool success = map_read(map_file);
+  if (success) {
     printf("Карта загружена: %d x %d\n", map_cols, map_rows);
   }
   fclose(map_file);  // закрываем в одном месте при любом исходе
-  return true;
+  return success;
 }
 
 // Пишет карту в любой поток или файл или консоль (или куда захочу боже)
@@ -651,24 +691,6 @@ void map_show() {
     puts("Карта не загружена. Твои проблемы — не мои проблемы");
   } else {
     map_write(stdout);
-  }
-}
-
-void init_map() {
-  char** temp_map_ptr = calloc(MAX_MAP_ROWS, sizeof(char*));
-  if (temp_map_ptr == NULL) {
-    fprintf(stderr, "Ошибка выделения памяти под карту\n");
-    exit(ENOMEM);
-  }
-  map = temp_map_ptr;
-
-  for (int i = 0; i < MAX_MAP_ROWS; i++) {
-    char* temp_map_row_ptr = calloc(MAX_MAP_COLS + 1, sizeof(char));
-    if (temp_map_row_ptr == NULL) {
-      fprintf(stderr, "Ошибка выделения памяти под строки карты\n");
-      exit(ENOMEM);
-    }
-    map[i] = temp_map_row_ptr;
   }
 }
 
@@ -724,19 +746,6 @@ void generate_map() {
   map_show();
 }
 
-
-void free_map() {
-  if (map == NULL) {
-    return;
-  }
-
-  for (int i = 0; i < MAX_MAP_ROWS; i++) {
-    free(map[i]);  // <- это безопасно твою мать, потому что память под карту эту я выделяю через calloc, а не malloc
-  }
-
-  free(map);
-  map = NULL;
-}
 
 void adventures() {
   if (map_rows == 0) {
@@ -818,7 +827,7 @@ int main(int argc, char* argv[]) {
   SetConsoleCP(65001);        // а это для ввода
   get_username();
   init_random();
-  init_map();
+  init_map(MAX_MAP_ROWS, MAX_MAP_COLS);
   items_list_import();
   // main_menu();
   generate_map();
