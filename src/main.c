@@ -694,58 +694,105 @@ void map_show() {
   }
 }
 
-void generate_map() {
-  // + 2 столбика и строчки для стен
-  uint64_t rand_rows = 5 + rand() % 26 + 2;
-  uint64_t rand_columns = (rand() % 13) * 2 + 5 + 2;  // <- чтобы всё было чикибамбони и комнату можно было разделить на 2 части (нужно нечётное число)
+#define MIN_TOWER_SIZE 5
+#define MAX_TOWER_SIZE 30
+#define MIN_OBJECT_PERCENT 15
+#define MAX_OBJECT_PERCENT 30
 
-  uint64_t min_rocks_and_tree = ((rand_rows - 2) * (rand_columns - 2) * 15 + 99) / 100;  // +99 чтобы округлять вверх
-  uint64_t max_rocks_and_tree = (rand_rows - 2) * (rand_columns - 2) * 30 / 100;
+int player_row, player_column;
 
-  uint64_t numbers_of_rock_and_tree = min_rocks_and_tree + rand() % (max_rocks_and_tree - min_rocks_and_tree + 1);
+void mark_free_cells(int row, int column) {
+  if (map[row][column] != '.') {
+    return;
+  }
 
-  bool player_placement = false;
+  map[row][column] = '+';
+  mark_free_cells(row - 1, column);
+  mark_free_cells(row + 1, column);
+  mark_free_cells(row, column - 1);
+  mark_free_cells(row, column + 1);
+}
 
-  for (int i = 0; i < rand_rows; i++) {
-    for (int j = 0; j < rand_columns; j++) {
-      if (i == 0 || i == rand_rows - 1 ||
-          j == 0 || j == rand_columns - 1) {
+void fill_room(void) {
+  int middle = map_cols / 2;
+  for (int i = 0; i < map_rows; i++) {
+    for (int j = 0; j < map_cols; j++) {
+      if (i == 0 || i == map_rows - 1 || j == 0 || j == middle || j == map_cols - 1) {
         map[i][j] = '#';
       } else {
         map[i][j] = '.';
       }
     }
-    map[i][rand_columns] = '\0';
+    map[i][map_cols] = '\0';
   }
 
-  uint64_t rock_and_tree_counter = 0;
+  int area = (map_rows - 2) * (map_cols - 2);
+  int min_pairs = (area * MIN_OBJECT_PERCENT + 199) / 200;
+  int max_pairs = area * MAX_OBJECT_PERCENT / 200;
+  int pairs = min_pairs + rand() % (max_pairs - min_pairs + 1);
 
-  while (rock_and_tree_counter < numbers_of_rock_and_tree) {
-    uint64_t i = 1 + rand() % (rand_rows - 2);
-    uint64_t j = 1 + rand() % (rand_columns - 2);
-
+  while (pairs > 0) {
+    int i = 1 + rand() % (map_rows - 2);
+    int j = 1 + rand() % (middle - 1);
     if (map[i][j] == '.') {
       map[i][j] = rand() % 2 ? 'T' : 'R';
-      rock_and_tree_counter++;
+      map[i][map_cols - 1 - j] = map[i][j];
+      pairs--;
     }
   }
-
-  while (player_placement == false) {
-    uint64_t i = 1 + rand() % (rand_rows - 2);
-    uint64_t j = 1 + rand() % (rand_columns - 2);
-
-    if (map[i][j] == '.') {
-      map[i][j] = '@';
-      player_placement = true;
-    }
-  }
-
-  map_rows = rand_rows;
-  map_cols = rand_columns;
-
-  map_show();
 }
 
+bool place_stairs(void) {
+  int middle = map_cols / 2;
+  int row = 1 + rand() % (map_rows - 2);
+  mark_free_cells(row, middle - 1);
+
+  int count = 0;
+  for (int i = 1; i < map_rows - 1; i++) {
+    for (int j = 1; j < middle; j++) {
+      if (map[i][j] == '+') {
+        count++;
+      }
+    }
+  }
+  if (count < 2) {
+    return false;
+  }
+
+  int start = rand() % count;
+  int button = (start + 1 + rand() % (count - 1)) % count;
+  int index = 0;
+  for (int i = 1; i < map_rows - 1; i++) {
+    for (int j = 1; j < middle; j++) {
+      if (map[i][j] != '+') {
+        continue;
+      }
+      map[i][j] = '.';
+      if (index == start) {
+        player_row = i;
+        player_column = j;
+        map[i][j] = 'D';
+        map[i][map_cols - 1 - j] = 'U';
+      } else if (index == button) {
+        map[i][j] = '!';
+      }
+      index++;
+    }
+  }
+  return true;
+}
+
+void generate_map(void) {
+  int rows = MIN_TOWER_SIZE + rand() % (MAX_TOWER_SIZE - MIN_TOWER_SIZE + 1);
+  int columns = MIN_TOWER_SIZE + 2 * (rand() % ((MAX_TOWER_SIZE - MIN_TOWER_SIZE) / 2 + 1));
+  init_map(rows, columns);
+  map_rows = rows;
+  map_cols = columns;
+
+  do {
+    fill_room();
+  } while (!place_stairs());
+}
 
 void adventures() {
   if (map_rows == 0) {
@@ -827,7 +874,6 @@ int main(int argc, char* argv[]) {
   SetConsoleCP(65001);        // а это для ввода
   get_username();
   init_random();
-  init_map(MAX_MAP_ROWS, MAX_MAP_COLS);
   items_list_import();
   // main_menu();
   generate_map();
