@@ -194,6 +194,10 @@ bool items_list_export() {
     perror("items.txt");
   }
 
+  if (!return_status) {
+    return false;
+  }
+
   for (int i = 0; i < STANDART_NUMBER_OF_ITEMS; i++) {
     char str[BUFFER_SIZE];
     snprintf(str, BUFFER_SIZE, "%d", i);  // <- преобразую в строку i, чтобы нормально записать в файл предметы по индексам (а можно и не писать и привязать номер строки к номеру предмета в массиве)
@@ -645,7 +649,6 @@ bool map_import() {
   int error_code = safe_fopen(&map_file, "input.txt", "r");
   if (error_code != 0) {
     fprintf(stderr, "input.txt: %s\n", strerror(error_code));
-    pause_screen();
     return false;
   }
 
@@ -852,9 +855,23 @@ int read_direction(void) {
   return tolower((unsigned char)key);
 }
 
-void adventures() {
-  if (map_rows == 0) {
-    map_rows = rand();
+void adventures(void) {
+  int floor_number = 1;
+  generate_map();
+
+  while (true) {
+    show_floor(floor_number);
+    int key = read_direction();
+    if (key == 'q' && map[player_row][player_column] == 'D') {
+      free_map();
+      return;
+    }
+
+    move_player(key);
+    if (map[player_row][player_column] == 'U') {
+      generate_map();
+      floor_number++;
+    }
   }
 }
 
@@ -874,7 +891,7 @@ void main_menu() {
     puts("[10] Отправиться в приключение");
     printf("\nВыберите пункт: ");
 
-    switch (interval(0, 9)) {
+    switch (interval(0, 10)) {
       case 0:
         return;
       case 1:
@@ -912,8 +929,7 @@ void main_menu() {
         }
         break;
       case 10:
-        if (map_rows != 0) {
-        }
+        adventures();
         break;
     }
   }
@@ -933,7 +949,10 @@ int main(int argc, char* argv[]) {
   get_username();
   init_random();
   items_list_import();
-  // main_menu();
-  generate_map();
+  if (total_number_of_items < STANDART_NUMBER_OF_ITEMS) {
+    fprintf(stderr, "В items.txt не хватает предметов для начального инвентаря\n");
+    return EXIT_FAILURE;
+  }
+  main_menu();
   return EXIT_SUCCESS;
 }
