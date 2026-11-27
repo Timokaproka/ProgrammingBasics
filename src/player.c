@@ -1,0 +1,149 @@
+#include "player.h"
+#include "utils.h"
+#include <stdlib.h>
+#include <string.h>
+
+#define START_HP 100
+#define START_STAMINA 50
+
+void create_player(struct Player** player) {
+  if (*player) {
+    puts("Удалить старого персонажа? 1 - да, 0 - нет");
+    if (interval(0, 1) != 1) {
+      return;
+    }
+  }
+  struct Player start = {
+    .hp = START_HP, .max_hp = START_HP,
+    .stamina = START_STAMINA, .max_stamina = START_STAMINA,
+    .inventory = {STICK, ROCK, ROD, ROCK, IRON, WOOD, ROPE, SEEDS, MONEY, APPLE}
+  };
+  printf("Введите имя (до %d байтов): ", NAME_LENGTH);
+  if (!read_text(start.name, sizeof(start.name))) {
+    return;
+  }
+  free_structure(*player);
+  *player = malloc(sizeof(struct Player));
+  if (!*player) {
+    puts("Не хватило памяти для персонажа");
+    return;
+  }
+  **player = start;
+  printf("Создан персонаж %s\n", start.name);
+}
+
+void show_stats(const struct Player* player) {
+  printf("HP: %d/%d | Выносливость: %d/%d | Золото: %d\n",
+         player->hp, player->max_hp, player->stamina, player->max_stamina, player->gold);
+}
+
+static void view_inventory(FILE* out, const struct Player* player, const struct Items* items) {
+  for (int i = 0; i < INVENTORY_SIZE; i++) {
+    int id = player->inventory[i];
+    fprintf(out, "Слот[%d]: %s (%d)\n", i, items->names[id], id);
+  }
+}
+
+void player_card(const struct Player* player, const struct Items* items, const struct World* world) {
+  printf("=== %s ===\n", player->name);
+  show_stats(player);
+  show_time(world);
+  puts("\nИНВЕНТАРЬ");
+  view_inventory(stdout, player, items);
+}
+
+void change_time(struct Player* player, struct World* world) {
+  show_time(world);
+  puts("[0] Назад\n[1] Посмотреть на часы\n[2] Ждать\n[3] Лечь спать");
+  int choice = interval(0, 3);
+  if (choice == 2) {
+    int limit = hours_left(world);
+    if (!limit) {
+      puts("Уже два часа ночи. Пора спать");
+      return;
+    }
+    printf("Сколько часов ждать (1-%d)? ", limit);
+    wait_hours(world, interval(1, limit));
+  } else if (choice == 3) {
+    next_day(world);
+    player->hp = player->max_hp;
+    player->stamina = player->max_stamina;
+    show_stats(player);
+  } else if (choice != 1) {
+    return;
+  }
+  show_time(world);
+}
+
+void change_slot(struct Player* player, const struct Items* items, bool remove_item) {
+  printf("Введите номер слота (0-%d): ", INVENTORY_SIZE - 1);
+  int slot = interval(0, INVENTORY_SIZE - 1);
+  if (slot < 0) {
+    return;
+  }
+  int id = EMPTY_SLOT;
+  if (!remove_item) {
+    printf("Введите ID предмета (0-%d): ", items->count - 1);
+    id = interval(0, items->count - 1);
+  }
+  if (id >= 0) {
+    player->inventory[slot] = id;
+    printf("Слот[%d]: %s\n", slot, items->names[id]);
+  }
+}
+
+void items_is_neighbours(const struct Player* player, const struct Items* items) {
+  printf("Первый ID (0-%d): ", items->count - 1);
+  int first = interval(0, items->count - 1);
+  printf("Второй ID (0-%d): ", items->count - 1);
+  int second = interval(0, items->count - 1);
+  bool found = false;
+  for (int i = 0; i < INVENTORY_SIZE - 1; i++) {
+    int a = player->inventory[i], b = player->inventory[i + 1];
+    if ((a == first && b == second) || (a == second && b == first)) {
+      printf("Найдены слоты: %d, %d\n", i, i + 1);
+      found = true;
+    }
+  }
+  if (!found) {
+    puts("Предметы не лежат рядом");
+  }
+}
+
+void find_item_by_name(const struct Player* player, const struct Items* items) {
+  char* name = malloc(items->name_size);
+  if (!name) {
+    puts("Не хватило памяти для поиска");
+    return;
+  }
+  printf("Введите название предмета: ");
+  bool found = false;
+  if (read_text(name, items->name_size)) {
+    for (int i = 0; i < INVENTORY_SIZE; i++) {
+      if (strcmp(items->names[player->inventory[i]], name) == 0) {
+        printf("Найден слот: %d\n", i);
+        found = true;
+      }
+    }
+  }
+  free(name);
+  if (!found) {
+    puts("Нет такого предмета в инвентаре");
+  }
+}
+
+void diary_export(const struct Player* player, const struct Items* items, const struct World* world) {
+  FILE* file = fopen("diary.txt", "a");
+  if (!file) {
+    perror("diary.txt");
+    return;
+  }
+  fprintf(file, "---\nИмя фермера: %s\nДень %d, %02d:00\n", player->name, world->day, world->hour);
+  view_inventory(file, player, items);
+  bool failed = ferror(file);
+  if (fclose(file) || failed) {
+    puts("Ошибка записи в дневник");
+  } else {
+    puts("Запись добавлена в diary.txt");
+  }
+}
