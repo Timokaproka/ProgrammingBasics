@@ -6,6 +6,19 @@
 #define START_HP 100
 #define START_STAMINA 50
 
+#define START_ATTACK 5
+#define START_DEFENSE 2
+
+bool add_item(struct Player* player, int id) {
+  for (int i = 0; i < INVENTORY_SIZE; i++) {
+    if (player->inventory[i] == EMPTY_SLOT) {
+      player->inventory[i] = id;
+      return true;
+    }
+  }
+  return false;
+}
+
 void create_player(struct Player** player) {
   if (*player) {
     puts("Удалить старого персонажа? 1 - да, 0 - нет");
@@ -16,7 +29,8 @@ void create_player(struct Player** player) {
   struct Player start = {
     .hp = START_HP, .max_hp = START_HP,
     .stamina = START_STAMINA, .max_stamina = START_STAMINA,
-    .inventory = {STICK, ROCK, ROD, ROCK, IRON, WOOD, ROPE, SEEDS, MONEY, APPLE}
+    .attack = START_ATTACK, .defense = START_DEFENSE,
+    .inventory = {STICK, ROCK, ROD, EMPTY_SLOT, IRON, WOOD, ROPE, SEEDS, MONEY, EMPTY_SLOT}
   };
   printf("Введите имя (до %d байтов): ", NAME_LENGTH);
   if (!read_text(start.name, sizeof(start.name))) {
@@ -33,6 +47,7 @@ void create_player(struct Player** player) {
 }
 
 void show_stats(const struct Player* player) {
+  printf("Атака: %d | Защита: %d\n", player->attack, player->defense);
   printf("HP: %d/%d | Выносливость: %d/%d | Золото: %d\n",
          player->hp, player->max_hp, player->stamina, player->max_stamina, player->gold);
 }

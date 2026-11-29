@@ -11,11 +11,13 @@ struct Player {
   char name[NAME_LENGTH + 1];
   int hp, max_hp;
   int stamina, max_stamina;
+  int attack, defense;
   int gold;
   int x, y;
   int inventory[INVENTORY_SIZE];
 };
 
+bool add_item(struct Player* player, int id);
 void create_player(struct Player** player);
 void player_card(const struct Player* player, const struct Items* items, const struct World* world);
 void change_time(struct Player* player, struct World* world);
