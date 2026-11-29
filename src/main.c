@@ -62,7 +62,7 @@ static void main_menu(const struct Items* items) {
           map_import();
           break;
         case TOWER:
-          adventures(player, &world);
+          adventures(player, &world, items);
           break;
       }
     }

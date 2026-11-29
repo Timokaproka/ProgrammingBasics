@@ -9,7 +9,7 @@
 #define RAIN_COST 2
 #define DIRECTIONS 4
 
-static void show_floor(const struct Map* map, const struct Player* player, const struct World* world) {
+static void show_floor(const struct Map* map, const struct Player* player, const struct World* world, const struct Trip* trip) {
   system("cls");
   printf("Башня. Этаж %d\n", map->floor_number);
   show_stats(player);
@@ -24,6 +24,10 @@ static void show_floor(const struct Map* map, const struct Player* player, const
     }
     putchar('\n');
   }
+  const char* shields[] = {"готов", "активен", "израсходован"};
+  printf("Щит: %s | Добыто: %d | Побеждено: %d\n", shields[map->shield], trip->resources, trip->monsters);
+  printf("Последнее событие: %s\n", trip->event);
+  puts("T/R - добыча, M - бой, + - аптечка. Иди в сторону объекта.");
   puts("WASD - ходить, ! - убрать зеркало, U - наверх, D - домой по Q");
   if (map->cells[player->y][player->x] == 'D') {
     puts("Стоишь на лестнице вниз. Нажми Q, чтобы вернуться домой.");
@@ -35,10 +39,11 @@ static bool can_move(const struct Map* map, int row, int column) {
     return false;
   }
   char cell = map->cells[row][column];
-  return cell != '#' && cell != 'R' && cell != 'T';
+  return cell != '#' && cell != 'R' && cell != 'T' && cell != 'M';
 }
 
-static bool move_player(struct Map* map, struct Player* player, enum WeatherType weather, int key) {
+static bool move_player(struct Map* map, struct Player* player, enum WeatherType weather, int key,
+                        const struct Items* items, struct Trip* trip) {
   const char keys[] = "wasd";
   const int dy[] = {-1, 0, 1, 0};
   const int dx[] = {0, -1, 0, 1};
@@ -47,6 +52,12 @@ static bool move_player(struct Map* map, struct Player* player, enum WeatherType
     return false;
   }
   int direction = (int)(pressed - keys);
+  struct Entity* entity = find_entity(map, player->x + dx[direction], player->y + dy[direction]);
+  if (entity) {
+    interact(map, player, entity, items, trip);
+    return true;
+  }
+  bool blown = false;
   if (weather == HURRICANE && rand() % 100 < HURRICANE_CHANCE) {
     int available[DIRECTIONS];
     int count = 0;
@@ -56,18 +67,27 @@ static bool move_player(struct Map* map, struct Player* player, enum WeatherType
       }
     }
     if (count) {
+      blown = true;
       direction = available[rand() % count];
     }
   }
 
   int row = player->y + dy[direction];
   int column = player->x + dx[direction];
+  if (blown && (entity = find_entity(map, column, row))) {
+    interact(map, player, entity, items, trip);
+    return true;
+  }
   if (!can_move(map, row, column)) {
     return false;
   }
   player->x = column;
   player->y = row;
+  if (blown) {
+    strcpy(trip->event, "Ураган сдул тебя в сторону!");
+  }
   if (map->cells[row][column] == '!') {
+    strcpy(trip->event, "Зеркало исчезло.");
     map->cells[row][column] = '.';
     for (int i = 1; i < map->height - 1; i++) {
       map->cells[i][map->width / 2] = '.';
@@ -78,51 +98,63 @@ static bool move_player(struct Map* map, struct Player* player, enum WeatherType
 }
 
 static bool exhausted(const struct Player* player, const struct World* world) {
-  return player->stamina <= 0 || world->hour == NIGHT;
+  return player->hp <= 0 || player->stamina <= 0 || world->hour == NIGHT;
 }
 
-static void rescue(struct Player* player) {
-  if (player->stamina < 0) {
-    player->stamina = 0;
-  }
+static void rescue(struct Player* player, struct World* world) {
   int cost = player->gold / 2;
   player->gold -= cost;
-  printf("Обморок! Спасатели доставили тебя домой за %d золота. Осталось %d.\n", cost, player->gold);
+  next_day(world);
+  player->hp = player->max_hp;
+  player->stamina = player->max_stamina;
+  printf("Обморок! Спасатели забрали %d золота. Осталось %d.\n", cost, player->gold);
+  show_time(world);
 }
 
-void adventures(struct Player* player, struct World* world) {
+void adventures(struct Player* player, struct World* world, const struct Items* items) {
   if (!player || exhausted(player, world)) {
     puts("Для похода нужен отдохнувший персонаж. После 02:00 пора спать.");
     return;
   }
+  struct Trip trip = {.event = "Начало похода."};
   struct Map* map = generate_map(player, 1);
-  while (map) {
-    change_weather(world);
-    while (true) {
-      show_floor(map, player, world);
-      int key = read_direction();
-      if (key == 'q' && map->cells[player->y][player->x] == 'D') {
-        free_map(map);
-        return;
-      }
-      if (!move_player(map, player, world->weather.type, key)) {
-        continue;
-      }
-      if (exhausted(player, world) || map->cells[player->y][player->x] == 'U') {
-        break;
-      }
+  if (!map) {
+    return;
+  }
+  change_weather(world);
+  while (true) {
+    show_floor(map, player, world, &trip);
+    int key = read_direction();
+    if (key == 'q' && map->cells[player->y][player->x] == 'D') {
+      break;
     }
-    int next_floor = map->floor_number + 1;
-    free_map(map);
-    if (player->stamina > 0) {
+    if (!move_player(map, player, world->weather.type, key, items, &trip)) {
+      continue;
+    }
+    if (exhausted(player, world)) {
+      break;
+    }
+    if (map->cells[player->y][player->x] == 'U') {
+      int next_floor = map->floor_number + 1;
       player->stamina -= FLOOR_COST;
       player->gold += GOLD_MULTIPLIER * next_floor;
       wait_hours(world, 1);
+      snprintf(trip.event, EVENT_SIZE, "Этаж %d. +%d золота.", next_floor, GOLD_MULTIPLIER * next_floor);
+      if (exhausted(player, world)) {
+        map->floor_number = next_floor;
+        break;
+      }
+      free_map(map);
+      map = generate_map(player, next_floor);
+      if (!map) {
+        return;
+      }
+      change_weather(world);
     }
-    if (exhausted(player, world)) {
-      rescue(player);
-      return;
-    }
-    map = generate_map(player, next_floor);
+  }
+  printf("Последнее событие: %s\n", trip.event);
+  free_map(map);
+  if (exhausted(player, world)) {
+    rescue(player, world);
   }
 }

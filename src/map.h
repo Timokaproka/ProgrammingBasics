@@ -15,6 +15,6 @@ struct Map {
 void free_map(struct Map* map);
 struct Map* generate_map(struct Player* player, int floor_number);
 void map_import(void);
-void adventures(struct Player* player, struct World* world);
+void adventures(struct Player* player, struct World* world, const struct Items* items);
 
 #endif
