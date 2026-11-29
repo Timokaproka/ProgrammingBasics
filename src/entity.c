@@ -2,6 +2,7 @@
 #include "map.h"
 #include "utils.h"
 #include <stdlib.h>
+#include <string.h>
 
 #define LEVEL_MULTIPLIER 1.15
 #define TREE_HP 8
@@ -100,5 +101,106 @@ void free_entities(struct Map* map) {
     map->entities = NULL;
     map->entity_count = 0;
     printf("Память массива сущностей по адресу %s освобождена\n", address);
+  }
+}
+
+#define ACTION_COST 2
+#define HEAL_HP 25
+#define HEAL_STAMINA 10
+#define MONSTER_GOLD 15
+#define TROPHY_CHANCE 35
+
+static void collect(struct Player* player, const struct Items* items, int id, struct Trip* trip) {
+  size_t used = strlen(trip->event);
+  if (add_item(player, id)) {
+    snprintf(trip->event + used, EVENT_SIZE - used, " Получено: %s", items->names[id]);
+  } else {
+    snprintf(trip->event + used, EVENT_SIZE - used, " Рюкзак полон!");
+  }
+}
+
+static int damage(int attack, int defense) {
+  int hit = attack - defense / 2;
+  return hit > 0 ? hit : 1;
+}
+
+static void fight(struct Map* map, struct Player* player, struct Entity* enemy,
+                  const struct Items* items, struct Trip* trip) {
+  int hit = damage(player->attack, enemy->defense);
+  enemy->hp -= hit;
+  if (enemy->hp <= 0) {
+    player->gold += MONSTER_GOLD;
+    trip->monsters++;
+    snprintf(trip->event, EVENT_SIZE, "Урон %d. Монстр побеждён! +%d золота.", hit, MONSTER_GOLD);
+    if (rand() % 100 < TROPHY_CHANCE) {
+      collect(player, items, enemy->drop_item_id, trip);
+    }
+    return;
+  }
+  int lost = 0;
+  const char* message = "";
+  if (map->shield == SHIELD_ACTIVE) {
+    map->shield = SHIELD_USED;
+    message = " Щит заблокировал удар!";
+  } else {
+    lost = damage(enemy->attack, player->defense);
+    if (lost > player->hp) {
+      lost = player->hp;
+    }
+    player->hp -= lost;
+    if (player->hp > 0 && 2 * player->hp < player->max_hp && map->shield == SHIELD_READY) {
+      map->shield = SHIELD_ACTIVE;
+      message = " Щит защитит от следующего удара!";
+    }
+  }
+  snprintf(trip->event, EVENT_SIZE, "Урон %d. У монстра %d/%d HP. Потеряно %d HP.%s",
+           hit, enemy->hp, enemy->max_hp, lost, message);
+}
+
+static void heal(struct Player* player, struct Entity* entity, struct Trip* trip) {
+  player->x = entity->x;
+  player->y = entity->y;
+  int hp = player->max_hp - player->hp;
+  int stamina = player->max_stamina - player->stamina;
+  if (hp > HEAL_HP) {
+    hp = HEAL_HP;
+  }
+  if (stamina > HEAL_STAMINA) {
+    stamina = HEAL_STAMINA;
+  }
+  player->hp += hp;
+  player->stamina += stamina;
+  entity->hp = 0;
+  snprintf(trip->event, EVENT_SIZE, "Аптечка: +%d HP, +%d выносливости.", hp, stamina);
+}
+
+void interact(struct Map* map, struct Player* player, struct Entity* entity,
+              const struct Items* items, struct Trip* trip) {
+  if (!entity->is_alive) {
+    return;
+  }
+  player->stamina -= ACTION_COST;
+  if (player->stamina < 0) {
+    player->stamina = 0;
+  }
+  if (entity->type == ENT_HEAL) {
+    heal(player, entity, trip);
+  } else if (entity->type == ENT_MONSTER) {
+    fight(map, player, entity, items, trip);
+  } else {
+    entity->hp -= player->attack;
+    if (entity->hp > 0) {
+      snprintf(trip->event, EVENT_SIZE, "%s: урон %d, прочность %d/%d.",
+               items->names[entity->drop_item_id], player->attack, entity->hp, entity->max_hp);
+    } else {
+      trip->resources++;
+      snprintf(trip->event, EVENT_SIZE, "Урон %d. Ресурс добыт.", player->attack);
+      collect(player, items, entity->drop_item_id, trip);
+    }
+  }
+  if (entity->hp <= 0) {
+    entity->hp = 0;
+    entity->is_alive = false;
+    map->cells[entity->y][entity->x] = '.';
   }
 }

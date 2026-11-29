@@ -18,6 +18,15 @@ struct Entity {
   bool is_alive;
 };
 
+#define EVENT_SIZE 512
+
+struct Trip {
+  int resources, monsters;
+  char event[EVENT_SIZE];
+};
+
+void interact(struct Map* map, struct Player* player, struct Entity* entity,
+              const struct Items* items, struct Trip* trip);
 bool generate_entities(struct Map* map);
 void free_entities(struct Map* map);
 struct Entity* find_entity(struct Map* map, int x, int y);
