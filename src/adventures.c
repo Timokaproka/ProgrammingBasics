@@ -101,6 +101,23 @@ static bool exhausted(const struct Player* player, const struct World* world) {
   return player->hp <= 0 || player->stamina <= 0 || world->hour == NIGHT;
 }
 
+static void trip_report(const struct Trip* trip, const struct Player* player,
+                        const struct World* world, int floor_number) {
+  FILE* file = fopen("diary.txt", "a");
+  if (!file) {
+    perror("diary.txt");
+    return;
+  }
+  int result = fprintf(file, "---\nПоход: %s | День %d, %02d:00 | Этаж %d | %s\n"
+                       "Добыто ресурсов: %d | Побеждено монстров: %d\n",
+                       player->name, world->day, world->hour, floor_number,
+                       exhausted(player, world) ? "Обморок" : "Возвращение домой",
+                       trip->resources, trip->monsters);
+  if (fclose(file) || result < 0) {
+    puts("Не удалось записать отчёт в diary.txt");
+  }
+}
+
 static void rescue(struct Player* player, struct World* world) {
   int cost = player->gold / 2;
   player->gold -= cost;
@@ -153,6 +170,7 @@ void adventures(struct Player* player, struct World* world, const struct Items* 
     }
   }
   printf("Последнее событие: %s\n", trip.event);
+  trip_report(&trip, player, world, map->floor_number);
   free_map(map);
   if (exhausted(player, world)) {
     rescue(player, world);
