@@ -16,6 +16,7 @@ void free_map(struct Map* map) {
   for (int i = 0; i < map->height; i++) {
     free(map->cells[i]);
   }
+  free_entities(map);
   free(map->cells);
   free_structure(map);
 }
@@ -221,6 +222,9 @@ static bool place_stairs(struct Map* map, struct Player* player) {
 struct Map* generate_map(struct Player* player, int floor_number) {
   int rows = MIN_TOWER_SIZE + rand() % (MAX_TOWER_SIZE - MIN_TOWER_SIZE + 1);
   int columns = MIN_TOWER_SIZE + 2 * (rand() % ((MAX_TOWER_SIZE - MIN_TOWER_SIZE) / 2 + 1));
+  if (rows == MIN_TOWER_SIZE && columns == MIN_TOWER_SIZE) {
+    rows++;
+  }
   struct Map* map = init_map(rows, columns);
   if (!map) {
     puts("Не хватило памяти для карты");
@@ -230,5 +234,10 @@ struct Map* generate_map(struct Player* player, int floor_number) {
   do {
     fill_room(map);
   } while (!place_stairs(map, player));
+  if (!generate_entities(map)) {
+    puts("Не удалось создать объекты этажа");
+    free_map(map);
+    return NULL;
+  }
   return map;
 }

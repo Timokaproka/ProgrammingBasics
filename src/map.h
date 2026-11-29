@@ -1,12 +1,15 @@
 #ifndef MAP_H
 #define MAP_H
 
-#include "player.h"
+#include "entity.h"
 
 struct Map {
   char** cells;
   int width, height;
   int floor_number;
+  struct Entity* entities;
+  int entity_count;
+  enum ShieldState shield;
 };
 
 void free_map(struct Map* map);
