@@ -138,6 +138,10 @@ void adventures(struct Player* player, struct World* world, const struct Items* 
   if (!map) {
     return;
   }
+  time_t entered = time(NULL);
+  if (!player->stats.max_floor) {
+    player->stats.max_floor = 1;
+  }
   change_weather(world);
   while (true) {
     show_floor(map, player, world, &trip);
@@ -145,14 +149,25 @@ void adventures(struct Player* player, struct World* world, const struct Items* 
     if (key == 'q' && map->cells[player->y][player->x] == 'D') {
       break;
     }
+    int old_x = player->x, old_y = player->y;
     if (!move_player(map, player, world->weather.type, key, items, &trip)) {
       continue;
+    }
+    if (old_x != player->x || old_y != player->y) {
+      player->stats.steps++;
     }
     if (exhausted(player, world)) {
       break;
     }
     if (map->cells[player->y][player->x] == 'U') {
       int next_floor = map->floor_number + 1;
+      int elapsed = (int)difftime(time(NULL), entered);
+      if (elapsed >= 0 && (player->stats.best_seconds < 0 || elapsed < player->stats.best_seconds)) {
+        player->stats.best_seconds = elapsed;
+      }
+      if (next_floor > player->stats.max_floor) {
+        player->stats.max_floor = next_floor;
+      }
       player->stamina -= FLOOR_COST;
       player->gold += GOLD_MULTIPLIER * next_floor;
       wait_hours(world, 1);
@@ -166,6 +181,7 @@ void adventures(struct Player* player, struct World* world, const struct Items* 
       if (!map) {
         return;
       }
+      entered = time(NULL);
       change_weather(world);
     }
   }

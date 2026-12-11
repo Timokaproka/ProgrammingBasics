@@ -127,10 +127,14 @@ static int damage(int attack, int defense) {
 static void fight(struct Map* map, struct Player* player, struct Entity* enemy,
                   const struct Items* items, struct Trip* trip) {
   int hit = damage(player->attack, enemy->defense);
+  if (hit > player->stats.max_hit) {
+    player->stats.max_hit = hit;
+  }
   enemy->hp -= hit;
   if (enemy->hp <= 0) {
     player->gold += MONSTER_GOLD;
     trip->monsters++;
+    player->stats.monsters++;
     snprintf(trip->event, EVENT_SIZE, "Урон %d. Монстр побеждён! +%d золота.", hit, MONSTER_GOLD);
     if (rand() % 100 < TROPHY_CHANCE) {
       collect(player, items, enemy->drop_item_id, trip);
@@ -148,6 +152,9 @@ static void fight(struct Map* map, struct Player* player, struct Entity* enemy,
       lost = player->hp;
     }
     player->hp -= lost;
+    if (lost > player->stats.max_lost) {
+      player->stats.max_lost = lost;
+    }
     if (player->hp > 0 && 2 * player->hp < player->max_hp && map->shield == SHIELD_READY) {
       map->shield = SHIELD_ACTIVE;
       message = " Щит защитит от следующего удара!";
@@ -185,6 +192,7 @@ void interact(struct Map* map, struct Player* player, struct Entity* entity,
   }
   if (entity->type == ENT_HEAL) {
     heal(player, entity, trip);
+    player->stats.heals++;
   } else if (entity->type == ENT_MONSTER) {
     fight(map, player, entity, items, trip);
   } else {
@@ -194,6 +202,11 @@ void interact(struct Map* map, struct Player* player, struct Entity* entity,
                items->names[entity->drop_item_id], player->attack, entity->hp, entity->max_hp);
     } else {
       trip->resources++;
+      if (entity->type == ENT_TREE) {
+        player->stats.trees++;
+      } else {
+        player->stats.rocks++;
+      }
       snprintf(trip->event, EVENT_SIZE, "Урон %d. Ресурс добыт.", player->attack);
       collect(player, items, entity->drop_item_id, trip);
     }
