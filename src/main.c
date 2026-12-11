@@ -71,7 +71,7 @@ static void main_menu(const struct Items* items) {
     }
     pause_screen();
   }
-  free_structure(player);
+  free_player(player);
 }
 
 int main(void) {

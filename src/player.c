@@ -9,6 +9,33 @@
 #define START_ATTACK 5
 #define START_DEFENSE 2
 
+long long play_time(const struct Player* player) {
+  double elapsed = difftime(time(NULL), player->session_start);
+  return player->stats.seconds + (elapsed > 0 ? (long long)elapsed : 0);
+}
+
+void show_statistics(const struct Player* player) {
+  const struct Stats* stats = &player->stats;
+  printf("\n=== Статистика | %s ===\n", player->name);
+  printf("Шагов: %d | Максимальный этаж: %d\n", stats->steps, stats->max_floor);
+  printf("Деревьев: %d | Камней: %d | Аптечек: %d\n", stats->trees, stats->rocks, stats->heals);
+  printf("Побеждено монстров: %d\n", stats->monsters);
+  printf("Максимальный урон | Нанесено: %d | Получено: %d\n", stats->max_hit, stats->max_lost);
+  if (stats->best_seconds < 0) {
+    puts("Пока нет пройденных этажей");
+  } else {
+    printf("Рекорд этажа: %d сек.\n", stats->best_seconds);
+  }
+  printf("Всего в игре: %lld сек.\n", play_time(player));
+}
+
+void free_player(struct Player* player) {
+  if (player) {
+    show_statistics(player);
+    free_structure(player);
+  }
+}
+
 bool add_item(struct Player* player, int id) {
   for (int i = 0; i < INVENTORY_SIZE; i++) {
     if (player->inventory[i] == EMPTY_SLOT) {
@@ -36,12 +63,14 @@ void create_player(struct Player** player) {
   if (!read_text(start.name, sizeof(start.name))) {
     return;
   }
-  free_structure(*player);
+  free_player(*player);
   *player = malloc(sizeof(struct Player));
   if (!*player) {
     puts("Не хватило памяти для персонажа");
     return;
   }
+  start.stats.best_seconds = -1;
+  start.session_start = time(NULL);
   **player = start;
   printf("Создан персонаж %s\n", start.name);
 }

@@ -7,7 +7,18 @@
 #define INVENTORY_SIZE 10
 #define NAME_LENGTH 32
 
+#include <time.h>
+
+struct Stats {
+  int steps, trees, rocks, heals, monsters;
+  int max_floor, max_hit, max_lost;
+  int best_seconds;
+  long long seconds;
+};
+
 struct Player {
+  struct Stats stats;
+  time_t session_start;
   char name[NAME_LENGTH + 1];
   int hp, max_hp;
   int stamina, max_stamina;
@@ -17,6 +28,9 @@ struct Player {
   int inventory[INVENTORY_SIZE];
 };
 
+long long play_time(const struct Player* player);
+void show_statistics(const struct Player* player);
+void free_player(struct Player* player);
 bool add_item(struct Player* player, int id);
 void create_player(struct Player** player);
 void player_card(const struct Player* player, const struct Items* items, const struct World* world);
