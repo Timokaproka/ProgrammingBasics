@@ -4,3 +4,9 @@
 .vs/
 .clang-format
 .test/
+save.txt
+save.txt.tmp
+corpse.dat
+corpse.dat.tmp
+diary.txt
+output.txt

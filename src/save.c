@@ -1,5 +1,6 @@
 #include "save.h"
 #include "utils.h"
+#include "map.h"
 #include <errno.h>
 #include <limits.h>
 #include <stdlib.h>
@@ -15,7 +16,7 @@
 bool read_line(FILE* file, char* line, int size) {
   int length = 0, c;
   while ((c = fgetc(file)) != EOF && c != '\n') {
-    if (c < ' ' || length >= size - 1) {
+    if ((c < ' ' && c != '\t') || length >= size - 1) {
       return false;
     }
     line[length++] = (char)c;
@@ -84,7 +85,7 @@ static bool read_game(FILE* file, struct Player* p, struct World* w, const struc
   char version[BUFFER_SIZE];
   int hero[9], world[5], stats[11];
   if (!read_line(file, version, sizeof(version)) || strcmp(version, SAVE_VERSION) ||
-      !read_line(file, p->name, sizeof(p->name)) || !p->name[strspn(p->name, " ")] ||
+      !read_line(file, p->name, sizeof(p->name)) || !p->name[strspn(p->name, " \t")] ||
       !READ_GROUP(file, hero) || !READ_GROUP(file, p->inventory) ||
       !READ_GROUP(file, world) || !READ_GROUP(file, stats) || !end_of_file(file)) {
     return false;
@@ -94,18 +95,19 @@ static bool read_game(FILE* file, struct Player* p, struct World* w, const struc
       return false;
     }
   }
-  for (int i = 0; i < 9; i++) {
+  for (size_t i = 0; i < sizeof(hero) / sizeof(hero[0]); i++) {
     if (hero[i] < 0 || hero[i] > (i == 6 ? MAX_STAT : MAX_ATTRIBUTE)) {
       return false;
     }
   }
   if (!hero[0] || hero[0] > hero[1] || !hero[3] || hero[2] > hero[3] || !hero[4] ||
+      hero[7] > MAX_TOWER_SIZE - 3 || hero[8] > MAX_TOWER_SIZE - 2 ||
       world[0] < 1 || world[0] > MAX_STAT || world[1] < 0 || world[1] >= HOURS_IN_DAY ||
       world[2] < 0 || world[2] >= WEATHER_COUNT || world[3] < 5 || world[3] > 30 ||
       world[4] < 0 || world[4] > 45) {
     return false;
   }
-  for (int i = 0; i < 11; i++) {
+  for (size_t i = 0; i < sizeof(stats) / sizeof(stats[0]); i++) {
     if (stats[i] < (i == 8 ? -1 : 0) || stats[i] > MAX_STAT) {
       return false;
     }
