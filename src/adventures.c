@@ -27,6 +27,7 @@ static void show_floor(const struct Map* map, const struct Player* player, const
   const char* shields[] = {"готов", "активен", "израсходован"};
   printf("Щит: %s | Добыто: %d | Побеждено: %d\n", shields[map->shield], trip->resources, trip->monsters);
   printf("Последнее событие: %s\n", trip->event);
+  puts("X - вернуть потерянный рюкзак");
   puts("T/R - добыча, M - бой, + - аптечка. Иди в сторону объекта.");
   puts("WASD - ходить, ! - убрать зеркало, U - наверх, D - домой по Q");
   if (map->cells[player->y][player->x] == 'D') {
@@ -119,12 +120,10 @@ static void trip_report(const struct Trip* trip, const struct Player* player,
 }
 
 static void rescue(struct Player* player, struct World* world) {
-  int cost = player->gold / 2;
-  player->gold -= cost;
   next_day(world);
   player->hp = player->max_hp;
   player->stamina = player->max_stamina;
-  printf("Обморок! Спасатели забрали %d золота. Осталось %d.\n", cost, player->gold);
+  puts("Обморок! Спасатели доставили тебя домой.");
   show_time(world);
 }
 
@@ -134,7 +133,11 @@ void adventures(struct Player* player, struct World* world, const struct Items* 
     return;
   }
   struct Trip trip = {.event = "Начало похода."};
-  struct Map* map = generate_map(player, 1);
+  struct Loot loot = {0};
+  if (read_loot(&loot, player, items)) {
+    snprintf(trip.event, EVENT_SIZE, "Рюкзак на этаже %d (%d, %d)", loot.floor_number, loot.x, loot.y);
+  }
+  struct Map* map = generate_map(player, 1, &loot);
   if (!map) {
     return;
   }
@@ -155,6 +158,10 @@ void adventures(struct Player* player, struct World* world, const struct Items* 
     }
     if (old_x != player->x || old_y != player->y) {
       player->stats.steps++;
+      if (map->cells[player->y][player->x] == 'X' && take_loot(player, &loot, items, trip.event)) {
+        map->cells[player->y][player->x] = '.';
+        loot.floor_number = 0;
+      }
     }
     if (exhausted(player, world)) {
       break;
@@ -177,7 +184,7 @@ void adventures(struct Player* player, struct World* world, const struct Items* 
         break;
       }
       free_map(map);
-      map = generate_map(player, next_floor);
+      map = generate_map(player, next_floor, &loot);
       if (!map) {
         return;
       }
@@ -187,8 +194,9 @@ void adventures(struct Player* player, struct World* world, const struct Items* 
   }
   printf("Последнее событие: %s\n", trip.event);
   trip_report(&trip, player, world, map->floor_number);
-  free_map(map);
   if (exhausted(player, world)) {
+    drop_loot(player, map->floor_number);
     rescue(player, world);
   }
+  free_map(map);
 }

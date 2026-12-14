@@ -178,10 +178,17 @@ static void fill_room(struct Map* map) {
   }
 }
 
-static bool place_stairs(struct Map* map, struct Player* player) {
+static bool place_stairs(struct Map* map, struct Player* player, const struct Loot* loot) {
   int middle = map->width / 2;
   int row = 1 + rand() % (map->height - 2);
   mark_free_cells(map, row, middle - 1);
+
+  if (loot) {
+    int left = loot->x < middle ? loot->x : map->width - 1 - loot->x;
+    if (map->cells[loot->y][left] != '+') {
+      return false;
+    }
+  }
 
   int count = 0;
   for (int i = 1; i < map->height - 1; i++) {
@@ -218,11 +225,23 @@ static bool place_stairs(struct Map* map, struct Player* player) {
   return true;
 }
 
-struct Map* generate_map(struct Player* player, int floor_number) {
+struct Map* generate_map(struct Player* player, int floor_number, const struct Loot* loot) {
   int rows = MIN_TOWER_SIZE + rand() % (MAX_TOWER_SIZE - MIN_TOWER_SIZE + 1);
   int columns = MIN_TOWER_SIZE + 2 * (rand() % ((MAX_TOWER_SIZE - MIN_TOWER_SIZE) / 2 + 1));
   if (rows == MIN_TOWER_SIZE && columns == MIN_TOWER_SIZE) {
     rows++;
+  }
+  if (loot && loot->floor_number != floor_number) {
+    loot = NULL;
+  }
+  if (loot) {
+    const int min_width = 9;
+    if (rows < loot->y + 2) {
+      rows = loot->y + 2;
+    }
+    while (columns < min_width || columns <= loot->x + 1 || columns / 2 == loot->x) {
+      columns = MIN_TOWER_SIZE + 2 * (rand() % ((MAX_TOWER_SIZE - MIN_TOWER_SIZE) / 2 + 1));
+    }
   }
   struct Map* map = init_map(rows, columns);
   if (!map) {
@@ -232,7 +251,10 @@ struct Map* generate_map(struct Player* player, int floor_number) {
   map->floor_number = floor_number;
   do {
     fill_room(map);
-  } while (!place_stairs(map, player));
+  } while (!place_stairs(map, player, loot) || (loot && map->cells[loot->y][loot->x] != '.'));
+  if (loot) {
+    map->cells[loot->y][loot->x] = 'X';
+  }
   if (!generate_entities(map)) {
     puts("Не удалось создать объекты этажа");
     free_map(map);
