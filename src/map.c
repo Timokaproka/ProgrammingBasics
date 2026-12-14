@@ -5,7 +5,6 @@
 #define MAX_MAP_ROWS 64
 #define MAX_MAP_COLS 128
 #define MIN_TOWER_SIZE 5
-#define MAX_TOWER_SIZE 30
 #define MIN_OBJECT_PERCENT 15
 #define MAX_OBJECT_PERCENT 30
 

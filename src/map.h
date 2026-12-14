@@ -3,6 +3,8 @@
 
 #include "entity.h"
 
+#define MAX_TOWER_SIZE 30
+
 struct Map {
   char** cells;
   int width, height;

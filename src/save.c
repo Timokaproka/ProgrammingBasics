@@ -12,7 +12,7 @@
 #define MAX_ATTRIBUTE 1000000
 #define SECONDS_PER_HOUR 3600
 
-static bool read_line(FILE* file, char* line, int size) {
+bool read_line(FILE* file, char* line, int size) {
   int length = 0, c;
   while ((c = fgetc(file)) != EOF && c != '\n') {
     if (c < ' ' || length >= size - 1) {
