@@ -149,6 +149,22 @@ static void mark_free_cells(struct Map* map, int row, int column) {
   mark_free_cells(map, row, column + 1);
 }
 
+static void fill_half(struct Map* map, int first_column) {
+  int area = (map->height - 2) * (map->width - 2);
+  int min_count = (area * MIN_OBJECT_PERCENT + 199) / 200;
+  int max_count = area * MAX_OBJECT_PERCENT / 200;
+  int count = min_count + rand() % (max_count - min_count + 1);
+
+  while (count > 0) {
+    int row = 1 + rand() % (map->height - 2);
+    int column = first_column + rand() % (map->width / 2 - 1);
+    if (map->cells[row][column] == '.') {
+      map->cells[row][column] = rand() % 2 ? 'T' : 'R';
+      count--;
+    }
+  }
+}
+
 static void fill_room(struct Map* map) {
   int middle = map->width / 2;
   for (int i = 0; i < map->height; i++) {
@@ -162,20 +178,50 @@ static void fill_room(struct Map* map) {
     map->cells[i][map->width] = '\0';
   }
 
-  int area = (map->height - 2) * (map->width - 2);
-  int min_pairs = (area * MIN_OBJECT_PERCENT + 199) / 200;
-  int max_pairs = area * MAX_OBJECT_PERCENT / 200;
-  int pairs = min_pairs + rand() % (max_pairs - min_pairs + 1);
+  fill_half(map, 1);
+  fill_half(map, middle + 1);
+}
 
-  while (pairs > 0) {
-    int i = 1 + rand() % (map->height - 2);
-    int j = 1 + rand() % (middle - 1);
-    if (map->cells[i][j] == '.') {
-      map->cells[i][j] = rand() % 2 ? 'T' : 'R';
-      map->cells[i][map->width - 1 - j] = map->cells[i][j];
-      pairs--;
+static bool place_exit(struct Map* map, const struct Loot* loot) {
+  int first = map->width / 2 + 1;
+  for (int i = 1; i < map->height - 1; i++) {
+    mark_free_cells(map, i, first);
+  }
+
+  int count = 0, x = 0, y = 0;
+  for (int i = 1; i < map->height - 1; i++) {
+    for (int j = first; j < map->width - 1; j++) {
+      if (map->cells[i][j] == '+') {
+        map->cells[i][j] = '.';
+        count++;
+        if (rand() % count == 0) {
+          x = j;
+          y = i;
+        }
+      }
     }
   }
+  if (!count) {
+    return false;
+  }
+  map->cells[y][x] = 'U';
+
+  if (loot && loot->x >= first) {
+    mark_free_cells(map, loot->y, loot->x);
+    bool reachable = false;
+    for (int i = 1; i < map->height - 1; i++) {
+      if (map->cells[i][first] == '+') {
+        reachable = true;
+      }
+      for (int j = first; j < map->width - 1; j++) {
+        if (map->cells[i][j] == '+') {
+          map->cells[i][j] = '.';
+        }
+      }
+    }
+    return reachable;
+  }
+  return true;
 }
 
 static bool place_stairs(struct Map* map, struct Player* player, const struct Loot* loot) {
@@ -183,11 +229,8 @@ static bool place_stairs(struct Map* map, struct Player* player, const struct Lo
   int row = 1 + rand() % (map->height - 2);
   mark_free_cells(map, row, middle - 1);
 
-  if (loot) {
-    int left = loot->x < middle ? loot->x : map->width - 1 - loot->x;
-    if (map->cells[loot->y][left] != '+') {
-      return false;
-    }
+  if (loot && loot->x < middle && map->cells[loot->y][loot->x] != '+') {
+    return false;
   }
 
   int count = 0;
@@ -215,14 +258,13 @@ static bool place_stairs(struct Map* map, struct Player* player, const struct Lo
         player->y = i;
         player->x = j;
         map->cells[i][j] = 'D';
-        map->cells[i][map->width - 1 - j] = 'U';
       } else if (index == button) {
         map->cells[i][j] = '!';
       }
       index++;
     }
   }
-  return true;
+  return place_exit(map, loot);
 }
 
 struct Map* generate_map(struct Player* player, int floor_number, const struct Loot* loot) {
@@ -249,6 +291,7 @@ struct Map* generate_map(struct Player* player, int floor_number, const struct L
     return NULL;
   }
   map->floor_number = floor_number;
+  map->mirror_active = true;
   do {
     fill_room(map);
   } while (!place_stairs(map, player, loot) || (loot && map->cells[loot->y][loot->x] != '.'));

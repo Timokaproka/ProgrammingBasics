@@ -9,6 +9,16 @@
 #define RAIN_COST 2
 #define DIRECTIONS 4
 
+static char visible_cell(const struct Map* map, const struct Player* player, int row, int column) {
+  if (map->mirror_active && column > map->width / 2) {
+    column = map->width - 1 - column;
+  }
+  if (row == player->y && column == player->x) {
+    return '@';
+  }
+  return map->cells[row][column];
+}
+
 static void show_floor(const struct Map* map, const struct Player* player, const struct World* world, const struct Trip* trip) {
   system("cls");
   printf("Башня. Этаж %d\n", map->floor_number);
@@ -16,11 +26,7 @@ static void show_floor(const struct Map* map, const struct Player* player, const
   show_time(world);
   for (int i = 0; i < map->height; i++) {
     for (int j = 0; j < map->width; j++) {
-      if (i == player->y && j == player->x) {
-        putchar('@');
-      } else {
-        putchar(map->cells[i][j]);
-      }
+      putchar(visible_cell(map, player, i, j));
     }
     putchar('\n');
   }
@@ -89,6 +95,7 @@ static bool move_player(struct Map* map, struct Player* player, enum WeatherType
   }
   if (map->cells[row][column] == '!') {
     strcpy(trip->event, "Зеркало исчезло.");
+    map->mirror_active = false;
     map->cells[row][column] = '.';
     for (int i = 1; i < map->height - 1; i++) {
       map->cells[i][map->width / 2] = '.';

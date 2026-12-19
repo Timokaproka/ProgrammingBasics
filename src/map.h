@@ -10,6 +10,7 @@ struct Map {
   char** cells;
   int width, height;
   int floor_number;
+  bool mirror_active;
   struct Entity* entities;
   int entity_count;
   enum ShieldState shield;
